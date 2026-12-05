@@ -1,0 +1,1452 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>记账笔记</title>
+
+  <!-- PWA -->
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <meta name="theme-color" content="#d97706" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="记账笔记" />
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+
+  <!-- 字体：Inter + 思源黑体 -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS CDN（必须在 tailwind.config 之前加载） -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Tailwind 主题与深色模式配置 -->
+  <script>
+    if (typeof tailwind !== 'undefined') {
+      tailwind.config = {
+        darkMode: 'class',
+        theme: {
+          extend: {
+            fontFamily: {
+              sans: ['Inter', 'Noto Sans SC', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+            },
+            colors: {
+              paper: 'rgb(var(--c-paper) / <alpha-value>)',
+              card: 'rgb(var(--c-card) / <alpha-value>)',
+              line: 'rgb(var(--c-line) / <alpha-value>)',
+              ink: 'rgb(var(--c-ink) / <alpha-value>)',
+              muted: 'rgb(var(--c-muted) / <alpha-value>)',
+              amberAccent: 'rgb(var(--c-amber-accent) / <alpha-value>)',
+              amberSoft: 'rgb(var(--c-amber-soft) / <alpha-value>)',
+              sage: 'rgb(var(--c-sage) / <alpha-value>)',
+              sageSoft: 'rgb(var(--c-sage-soft) / <alpha-value>)',
+            },
+            boxShadow: {
+              note: '0 2px 10px -2px rgba(0, 0, 0, 0.06), 0 1px 2px 0 rgba(0, 0, 0, 0.04)',
+              bar: '0 -4px 20px -4px rgba(0, 0, 0, 0.12)',
+            }
+          }
+        }
+      };
+    }
+  </script>
+
+  <style>
+    :root {
+      --c-outer: 239 236 230;
+      --c-paper: 250 248 244;
+      --c-card: 255 255 255;
+      --c-line: 234 230 223;
+      --c-ink: 31 30 28;
+      --c-muted: 138 133 124;
+      --c-amber-accent: 217 119 6;
+      --c-amber-soft: 254 243 199;
+      --c-sage: 21 128 61;
+      --c-sage-soft: 220 252 231;
+    }
+
+    html.dark {
+      color-scheme: dark;
+      --c-outer: 12 12 11;
+      --c-paper: 22 21 20;
+      --c-card: 32 30 28;
+      --c-line: 48 45 41;
+      --c-ink: 242 239 233;
+      --c-muted: 154 148 138;
+      --c-amber-accent: 245 158 11;
+      --c-amber-soft: 66 42 15;
+      --c-sage: 74 222 128;
+      --c-sage-soft: 20 48 33;
+    }
+
+    * {
+      -webkit-tap-highlight-color: transparent;
+      box-sizing: border-box;
+    }
+
+    body {
+      background-color: rgb(var(--c-outer));
+      color: rgb(var(--c-ink));
+      font-family: 'Inter', 'Noto Sans SC', -apple-system, sans-serif;
+      overscroll-behavior-y: none;
+      transition: background-color 0.2s ease, color 0.2s ease;
+    }
+
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+
+    .pb-safe {
+      padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+
+    @keyframes slideUp {
+      from { transform: translateY(20px); opacity: 0; }
+      to { transform: translateY(0); opacity: 1; }
+    }
+
+    .animate-fade-in {
+      animation: fadeIn 0.18s ease-out forwards;
+    }
+
+    .animate-slide-up {
+      animation: slideUp 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    /* 隐藏数字输入框默认上下箭头 */
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+    input[type="number"] {
+      -moz-appearance: textfield;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex justify-center antialiased">
+
+  <!-- 移动端主容器 -->
+  <div class="w-full max-w-[460px] min-h-screen bg-paper relative flex flex-col shadow-xl">
+
+    <!-- ======================================================================
+         视图 1：首页（买家笔记列表）
+         ====================================================================== -->
+    <div id="home-view" class="flex-1 flex flex-col">
+      <!-- 顶部标题栏 -->
+      <header class="sticky top-0 z-20 bg-paper/95 backdrop-blur-md px-5 pt-6 pb-4 border-b border-line/80 flex items-end justify-between gap-3">
+        <div>
+          <h1 class="text-2xl font-bold tracking-tight text-ink leading-none">记账笔记</h1>
+          <p id="home-subtitle" class="text-xs text-muted mt-2 tabular-nums">
+            共 0 位买家 · 尚欠 0
+          </p>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <!-- 深色模式切换按钮 -->
+          <button type="button" id="theme-toggle-btn" onclick="toggleTheme()" aria-label="切换深色模式"
+            class="w-9 h-9 rounded-full bg-card border border-line text-muted hover:text-ink active:scale-95 transition flex items-center justify-center shadow-sm">
+            <!-- 月亮图标（浅色模式下显示） -->
+            <svg id="icon-moon" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21.752 15.002A9.718 9.718 0 0118 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 003 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 009.002-5.998z"/>
+            </svg>
+            <!-- 太阳图标（深色模式下显示） -->
+            <svg id="icon-sun" class="w-4 h-4 hidden text-amberAccent" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v2.25m6.364.386l-1.591 1.591M21 12h-2.25m-.386 6.364l-1.591-1.591M12 18.75V21m-4.773-4.227l-1.591 1.591M5.25 12H3m4.227-4.773L5.636 5.636M15.75 12a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0z"/>
+            </svg>
+          </button>
+          <button type="button" onclick="openNewBuyerModal()"
+            class="bg-ink text-paper text-xs font-semibold px-4 py-2.5 rounded-full hover:opacity-90 active:scale-95 transition flex items-center gap-1 shadow-sm shrink-0">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15"/>
+            </svg>
+            新买家
+          </button>
+        </div>
+      </header>
+
+      <!-- 买家卡片列表 -->
+      <main id="buyers-list" class="flex-1 px-4 py-4 space-y-3 pb-10">
+        <!-- 动态渲染 -->
+      </main>
+    </div>
+
+    <!-- ======================================================================
+         视图 2：单个买家的极简记账纸页
+         ====================================================================== -->
+    <div id="detail-view" class="hidden flex-1 flex flex-col">
+      <!-- 顶部导航栏 -->
+      <header class="sticky top-0 z-20 bg-paper/95 backdrop-blur-md px-3.5 py-3.5 border-b border-line/80 flex items-center justify-between gap-2">
+        <!-- 返回 + 买家名 -->
+        <div class="flex items-center gap-1.5 min-w-0">
+          <button type="button" onclick="goHome()" aria-label="返回"
+            class="w-9 h-9 rounded-full hover:bg-line/50 active:scale-95 transition flex items-center justify-center text-ink shrink-0">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5L8.25 12l7.5-7.5"/>
+            </svg>
+          </button>
+          <button type="button" onclick="openEditBuyerModal()" class="text-left min-w-0 group flex items-center gap-1">
+            <h2 id="detail-buyer-name" class="text-lg font-bold text-ink truncate">买家</h2>
+            <svg class="w-3.5 h-3.5 text-muted/70 group-hover:text-ink shrink-0 transition" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L6.832 19.82a4.5 4.5 0 01-1.897 1.13l-2.685.8.8-2.685a4.5 4.5 0 011.13-1.897L16.863 4.487z"/>
+            </svg>
+          </button>
+        </div>
+
+        <!-- 右侧操作：+ 还钱 & 复制 -->
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button type="button" onclick="openPaymentModal()"
+            class="text-xs font-semibold text-sage bg-sageSoft/80 border border-sage/20 px-3 py-2 rounded-full hover:bg-sageSoft active:scale-95 transition">
+            + 还钱
+          </button>
+          <button type="button" onclick="copyCurrentBuyerReceipt()"
+            class="text-xs font-semibold text-ink bg-card border border-line px-3 py-2 rounded-full hover:border-amberAccent/60 active:scale-95 transition shadow-sm">
+            复制
+          </button>
+        </div>
+      </header>
+
+      <!-- 纸质账单主体 -->
+      <main class="flex-1 px-4 pt-4 pb-36">
+        <div class="bg-card rounded-2xl shadow-note border border-line/80 overflow-hidden">
+          <!-- 表头提示 -->
+          <div class="px-4 py-2.5 border-b border-line/60 flex items-center justify-between text-[11px] font-medium text-muted">
+            <span>勾选已还 · 点击行可编辑</span>
+            <button type="button" id="toggle-paid-btn" onclick="toggleHidePaid()"
+              class="hidden text-muted hover:text-ink transition underline underline-offset-2">
+              隐藏已勾选
+            </button>
+          </div>
+
+          <!-- 称重记录列表 -->
+          <div id="records-list" class="divide-y divide-line/50">
+            <!-- 动态渲染 -->
+          </div>
+
+          <!-- 直接还钱记录区（有还钱记录时才显示） -->
+          <div id="payments-section" class="hidden border-t border-dashed border-line bg-sageSoft/20">
+            <div class="px-4 pt-2.5 pb-1 text-[11px] font-semibold text-sage flex items-center justify-between">
+              <span>直接还钱记录</span>
+              <span class="font-normal text-muted">点击可修改</span>
+            </div>
+            <div id="payments-list" class="divide-y divide-line/40">
+              <!-- 动态渲染 -->
+            </div>
+          </div>
+
+          <!-- 底部 Total 汇总区 -->
+          <div class="px-5 py-4 border-t-2 border-dashed border-line bg-paper/40">
+            <!-- 若有直接还钱，显示小计与抵扣明细 -->
+            <div id="summary-breakdown" class="hidden space-y-1 mb-3 pb-2.5 border-b border-line/60 text-xs tabular-nums">
+              <div class="flex justify-between text-muted">
+                <span>未结货款小计</span>
+                <span id="summary-subtotal">0</span>
+              </div>
+              <div class="flex justify-between text-sage font-medium">
+                <span>已直接还钱</span>
+                <span id="summary-direct-paid">- 0</span>
+              </div>
+            </div>
+
+            <div class="flex items-end justify-between gap-3">
+              <div>
+                <div class="text-xs font-bold uppercase tracking-wider text-muted">Total</div>
+                <div id="summary-weight" class="text-xs text-muted mt-0.5 tabular-nums">未结重量 0</div>
+              </div>
+              <div class="text-right">
+                <div id="summary-total" class="text-3xl font-bold text-ink tracking-tight tabular-nums leading-none">
+                  0
+                </div>
+                <div id="summary-status-note" class="text-[11px] text-sage font-medium mt-1 hidden">
+                  已结清
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 底部辅助操作 -->
+        <div id="detail-footer-actions" class="mt-4 flex items-center justify-center gap-3">
+          <button type="button" id="clear-paid-btn" onclick="requestClearPaidRecords()"
+            class="hidden text-xs font-medium text-sage hover:bg-sageSoft/60 px-3.5 py-2 rounded-full transition">
+            清空已结
+          </button>
+          <button type="button" id="clear-all-btn" onclick="requestClearBuyerRecords()"
+            class="text-xs font-medium text-muted hover:text-rose-600 dark:hover:text-rose-400 px-3.5 py-2 rounded-full hover:bg-rose-50/80 dark:hover:bg-rose-950/50 transition">
+            全部清空
+          </button>
+        </div>
+      </main>
+
+      <!-- 底部常驻「极速录入条」 -->
+      <div class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[460px] z-30">
+        <!-- 日期快捷选择浮层 -->
+        <div id="date-popover" class="hidden mx-4 mb-2 bg-card border border-line rounded-2xl p-3 shadow-xl animate-fade-in">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5">
+              <button type="button" onclick="setQuickDate(0)" id="qd-today" class="px-3 py-1.5 rounded-xl text-xs font-semibold transition">今天</button>
+              <button type="button" onclick="setQuickDate(-1)" id="qd-yest" class="px-3 py-1.5 rounded-xl text-xs font-semibold transition">昨天</button>
+            </div>
+            <input type="date" id="quick-date-native" onchange="handleNativeDateChange(this.value)"
+              class="text-xs font-medium text-ink bg-paper border border-line rounded-xl px-2.5 py-1.5 focus:outline-none focus:border-amberAccent tabular-nums" />
+          </div>
+        </div>
+
+        <!-- 实时计算预览条（输入重量时浮现） -->
+        <div id="live-preview-bar" class="hidden px-5 pb-1.5 flex justify-end pointer-events-none">
+          <span id="live-preview-text" class="text-xs font-semibold text-amberAccent bg-amberSoft/95 backdrop-blur-sm px-2.5 py-1 rounded-full shadow-sm tabular-nums">
+            = 0
+          </span>
+        </div>
+
+        <!-- 单行紧凑录入条 -->
+        <form onsubmit="handleQuickAdd(event)" class="bg-card border-t border-line px-3.5 pt-3 pb-safe shadow-bar">
+          <div class="flex items-center gap-1.5">
+            <!-- 重量输入 -->
+            <input type="number" step="any" inputmode="decimal" id="quick-weight"
+              oninput="updateLivePreview()"
+              placeholder="重量"
+              class="w-[30%] min-w-0 bg-paper border border-line rounded-xl px-3 py-2.5 text-[15px] font-semibold text-ink placeholder-muted/70 focus:outline-none focus:border-amberAccent focus:bg-card tabular-nums transition" />
+
+            <span class="text-muted font-medium text-sm select-none">×</span>
+
+            <!-- 单价输入 -->
+            <input type="number" step="any" inputmode="decimal" id="quick-price"
+              oninput="updateLivePreview()"
+              placeholder="单价"
+              class="w-[26%] min-w-0 bg-paper border border-line rounded-xl px-3 py-2.5 text-[15px] font-semibold text-ink placeholder-muted/70 focus:outline-none focus:border-amberAccent focus:bg-card tabular-nums transition" />
+
+            <!-- 日期胶囊 -->
+            <button type="button" onclick="toggleDatePopover()" id="quick-date-btn"
+              class="flex-1 min-w-[60px] bg-paper border border-line rounded-xl px-2 py-2.5 text-xs font-semibold text-muted hover:text-ink hover:border-amberAccent/50 transition tabular-nums truncate">
+              今天
+            </button>
+
+            <!-- 添加按钮 -->
+            <button type="submit" aria-label="添加记录"
+              class="w-11 h-11 rounded-xl bg-amberAccent text-white flex items-center justify-center shrink-0 hover:brightness-105 active:scale-95 transition shadow-sm">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15"/>
+              </svg>
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- ======================================================================
+         弹窗 1：新建买家
+         ====================================================================== -->
+    <div id="new-buyer-modal" class="hidden fixed inset-0 z-50 flex items-end justify-center bg-black/40 dark:bg-black/65 backdrop-blur-[2px] animate-fade-in">
+      <div class="w-full max-w-[460px] bg-card rounded-t-[24px] p-5 pb-8 animate-slide-up shadow-2xl border-t border-line/60">
+        <div class="w-10 h-1 bg-line rounded-full mx-auto mb-4"></div>
+        <div class="flex items-center justify-between mb-4">
+          <h3 class="text-base font-bold text-ink">新建买家</h3>
+          <button type="button" onclick="closeNewBuyerModal()" class="w-8 h-8 rounded-full bg-paper text-muted flex items-center justify-center hover:text-ink">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+          </button>
+        </div>
+
+        <form onsubmit="handleCreateBuyer(event)" class="space-y-4">
+          <div>
+            <label class="block text-xs font-semibold text-muted mb-1.5">买家名称</label>
+            <input type="text" id="new-buyer-name" required placeholder="例如：陈老板、林阿姨"
+              class="w-full bg-paper border border-line rounded-xl px-4 py-3 text-sm text-ink focus:outline-none focus:border-amberAccent focus:bg-card transition" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-muted mb-1.5">默认单价 <span class="font-normal">(选填，留空沿用上次单价)</span></label>
+            <input type="number" step="any" inputmode="decimal" id="new-buyer-price" placeholder="例如：27"
+              class="w-full bg-paper border border-line rounded-xl px-4 py-3 text-sm text-ink focus:outline-none focus:border-amberAccent focus:bg-card tabular-nums transition" />
+          </div>
+          <button type="submit" class="w-full bg-ink text-paper font-semibold text-sm py-3.5 rounded-xl hover:opacity-90 active:scale-[0.98] transition">
+            创建并记账
+          </button>
+        </form>
+      </div>
+    </div>
+
+    <!-- ======================================================================
+         弹窗 2：编辑 / 删除买家
+         ====================================================================== -->
+    <div id="edit-buyer-modal" class="hidden fixed inset-0 z-50 flex items-end justify-center bg-black/40 dark:bg-black/65 backdrop-blur-[2px] animate-fade-in">
+      <div class="w-full max-w-[460px] bg-card rounded-t-[24px] p-5 pb-8 animate-slide-up shadow-2xl border-t border-line/60">
+        <div class="w-10 h-1 bg-line rounded-full mx-auto mb-4"></div>
+        <div class="flex items-center justify-between mb-4">
+          <h3 class="text-base font-bold text-ink">修改买家</h3>
+          <button type="button" onclick="closeEditBuyerModal()" class="w-8 h-8 rounded-full bg-paper text-muted flex items-center justify-center hover:text-ink">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+          </button>
+        </div>
+
+        <form onsubmit="handleUpdateBuyer(event)" class="space-y-4">
+          <div>
+            <label class="block text-xs font-semibold text-muted mb-1.5">买家名称</label>
+            <input type="text" id="edit-buyer-name" required
+              class="w-full bg-paper border border-line rounded-xl px-4 py-3 text-sm text-ink focus:outline-none focus:border-amberAccent focus:bg-card transition" />
+          </div>
+          <div class="flex items-center gap-2.5 pt-1">
+            <button type="button" onclick="requestDeleteCurrentBuyer()"
+              class="px-4 py-3 rounded-xl bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 font-semibold text-sm hover:bg-rose-100 dark:hover:bg-rose-900/60 transition">
+              删除买家
+            </button>
+            <button type="submit" class="flex-1 bg-ink text-paper font-semibold text-sm py-3 rounded-xl hover:opacity-90 active:scale-[0.98] transition">
+              保存修改
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- ======================================================================
+         弹窗 3：编辑 / 删除单条记录
+         ====================================================================== -->
+    <div id="edit-record-modal" class="hidden fixed inset-0 z-50 flex items-end justify-center bg-black/40 dark:bg-black/65 backdrop-blur-[2px] animate-fade-in">
+      <div class="w-full max-w-[460px] bg-card rounded-t-[24px] p-5 pb-8 animate-slide-up shadow-2xl border-t border-line/60">
+        <div class="w-10 h-1 bg-line rounded-full mx-auto mb-4"></div>
+        <div class="flex items-center justify-between mb-4">
+          <h3 class="text-base font-bold text-ink">编辑记录</h3>
+          <button type="button" onclick="closeEditRecordModal()" class="w-8 h-8 rounded-full bg-paper text-muted flex items-center justify-center hover:text-ink">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+          </button>
+        </div>
+
+        <form onsubmit="handleUpdateRecord(event)" class="space-y-4">
+          <input type="hidden" id="edit-rec-id" />
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-muted mb-1.5">重量</label>
+              <input type="number" step="any" inputmode="decimal" id="edit-rec-weight" required
+                class="w-full bg-paper border border-line rounded-xl px-4 py-3 text-sm font-semibold text-ink focus:outline-none focus:border-amberAccent focus:bg-card tabular-nums" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-muted mb-1.5">单价</label>
+              <input type="number" step="any" inputmode="decimal" id="edit-rec-price" required
+                class="w-full bg-paper border border-line rounded-xl px-4 py-3 text-sm font-semibold text-ink focus:outline-none focus:border-amberAccent focus:bg-card tabular-nums" />
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-muted mb-1.5">日期</label>
+            <input type="date" id="edit-rec-date" required
+              class="w-full bg-paper border border-line rounded-xl px-4 py-3 text-sm font-semibold text-ink focus:outline-none focus:border-amberAccent focus:bg-card tabular-nums" />
+          </div>
+          <label class="flex items-center justify-between bg-paper border border-line rounded-xl px-4 py-3 cursor-pointer">
+            <span class="text-xs font-semibold text-ink">标记为已还钱</span>
+            <input type="checkbox" id="edit-rec-paid" class="w-4 h-4 accent-emerald-600 rounded cursor-pointer" />
+          </label>
+          <div class="flex items-center gap-2.5 pt-1">
+            <button type="button" onclick="deleteEditingRecord()"
+              class="px-4 py-3 rounded-xl bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 font-semibold text-sm hover:bg-rose-100 dark:hover:bg-rose-900/60 transition">
+              删除
+            </button>
+            <button type="submit" class="flex-1 bg-ink text-paper font-semibold text-sm py-3 rounded-xl hover:opacity-90 active:scale-[0.98] transition">
+              保存
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- ======================================================================
+         弹窗 4：记录 / 编辑直接还钱
+         ====================================================================== -->
+    <div id="payment-modal" class="hidden fixed inset-0 z-50 flex items-end justify-center bg-black/40 dark:bg-black/65 backdrop-blur-[2px] animate-fade-in">
+      <div class="w-full max-w-[460px] bg-card rounded-t-[24px] p-5 pb-8 animate-slide-up shadow-2xl border-t border-line/60">
+        <div class="w-10 h-1 bg-line rounded-full mx-auto mb-4"></div>
+        <div class="flex items-center justify-between mb-4">
+          <h3 id="payment-modal-title" class="text-base font-bold text-ink">记录还钱</h3>
+          <button type="button" onclick="closePaymentModal()" class="w-8 h-8 rounded-full bg-paper text-muted flex items-center justify-center hover:text-ink">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+          </button>
+        </div>
+
+        <form onsubmit="handleSavePayment(event)" class="space-y-4">
+          <input type="hidden" id="edit-pay-id" />
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-muted mb-1.5">还钱金额</label>
+              <input type="number" step="any" inputmode="decimal" id="pay-amount" required placeholder="例如：500"
+                class="w-full bg-paper border border-line rounded-xl px-4 py-3 text-sm font-semibold text-sage focus:outline-none focus:border-sage focus:bg-card tabular-nums" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-muted mb-1.5">日期</label>
+              <input type="date" id="pay-date" required
+                class="w-full bg-paper border border-line rounded-xl px-4 py-3 text-sm font-semibold text-ink focus:outline-none focus:border-sage focus:bg-card tabular-nums" />
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-muted mb-1.5">备注 <span class="font-normal">(选填，如：转账、现金)</span></label>
+            <input type="text" id="pay-note" placeholder="转账 / 现金"
+              class="w-full bg-paper border border-line rounded-xl px-4 py-3 text-sm text-ink focus:outline-none focus:border-sage focus:bg-card transition" />
+          </div>
+          <div class="flex items-center gap-2.5 pt-1">
+            <button type="button" id="delete-pay-btn" onclick="deleteEditingPayment()"
+              class="hidden px-4 py-3 rounded-xl bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 font-semibold text-sm hover:bg-rose-100 dark:hover:bg-rose-900/60 transition">
+              删除
+            </button>
+            <button type="submit" class="flex-1 bg-sage text-white dark:text-paper font-semibold text-sm py-3 rounded-xl hover:brightness-105 active:scale-[0.98] transition">
+              保存还钱
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- ======================================================================
+         自定义确认弹窗（替代原生 confirm）
+         ====================================================================== -->
+    <div id="confirm-modal" class="hidden fixed inset-0 z-[60] flex items-center justify-center px-6 bg-black/40 dark:bg-black/65 backdrop-blur-[2px] animate-fade-in">
+      <div class="w-full max-w-[310px] bg-card rounded-2xl p-5 shadow-2xl text-center border border-line">
+        <h4 id="confirm-title" class="text-base font-bold text-ink">确认操作？</h4>
+        <p id="confirm-desc" class="text-xs text-muted mt-1.5 leading-relaxed">此操作不可撤销。</p>
+        <div class="grid grid-cols-2 gap-2.5 mt-5">
+          <button type="button" onclick="closeConfirmModal()" class="py-2.5 rounded-xl bg-paper text-ink font-semibold text-sm hover:bg-line/70 transition">取消</button>
+          <button type="button" id="confirm-ok-btn" class="py-2.5 rounded-xl bg-rose-500 text-white font-semibold text-sm hover:bg-rose-600 transition">确认</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ======================================================================
+         极简 Toast 轻提示
+         ====================================================================== -->
+    <div id="toast" class="fixed top-6 left-1/2 -translate-x-1/2 z-[70] pointer-events-none opacity-0 transition-all duration-300 -translate-y-2">
+      <div class="bg-ink/95 text-paper text-xs font-medium px-4 py-2.5 rounded-full shadow-lg flex items-center gap-2 whitespace-nowrap">
+        <span id="toast-dot" class="w-1.5 h-1.5 rounded-full bg-amberAccent"></span>
+        <span id="toast-msg">提示</span>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    /* ========================================================================
+       1. STATE & STORAGE (数据状态与本地持久化)
+       ======================================================================== */
+    const STORAGE_KEY = 'minimal_weigh_notes_v2';
+    const THEME_STORAGE_KEY = 'minimal_weigh_notes_theme';
+
+    let state = {
+      buyers: [],
+      currentBuyerId: null,
+      quickDate: '',
+      hidePaid: false,
+      lastGlobalPrice: 27,
+    };
+
+    function generateId(prefix = 'id') {
+      return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    }
+
+    function getOffsetDateStr(offsetDays = 0) {
+      const d = new Date();
+      d.setDate(d.getDate() + offsetDays);
+      const yyyy = d.getFullYear();
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      const dd = String(d.getDate()).padStart(2, '0');
+      return `${yyyy}-${mm}-${dd}`;
+    }
+
+    function loadData() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed.buyers)) {
+            state.buyers = parsed.buyers.map(b => ({
+              ...b,
+              records: Array.isArray(b.records) ? b.records.map(r => ({ ...r, paid: Boolean(r.paid) })) : [],
+              payments: Array.isArray(b.payments) ? b.payments : [],
+            }));
+            state.lastGlobalPrice = parsed.lastGlobalPrice || 27;
+            return;
+          }
+        }
+      } catch (e) {
+        console.error('读取本地数据失败:', e);
+      }
+
+      // 首次使用预置示例数据，方便预览效果
+      const year = new Date().getFullYear();
+      state.buyers = [
+        {
+          id: generateId('buyer'),
+          name: '示例买家',
+          lastPrice: 27,
+          records: [
+            { id: generateId('rec'), weight: 20, price: 27, date: `${year}-11-03`, paid: false },
+            { id: generateId('rec'), weight: 5, price: 27, date: `${year}-11-05`, paid: false },
+            { id: generateId('rec'), weight: 14, price: 27, date: `${year}-11-06`, paid: false },
+            { id: generateId('rec'), weight: 7, price: 27, date: `${year}-11-10`, paid: false },
+          ],
+          payments: []
+        }
+      ];
+      saveData();
+    }
+
+    function saveData() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({
+          buyers: state.buyers,
+          lastGlobalPrice: state.lastGlobalPrice,
+        }));
+      } catch (e) {
+        console.error('保存本地数据失败:', e);
+      }
+    }
+
+    /* ========================================================================
+       2. HELPERS & CALCULATIONS (工具函数与自动计算)
+       ======================================================================== */
+    function round2(num) {
+      return Math.round((Number(num) + Number.EPSILON) * 100) / 100;
+    }
+
+    function formatNum(num) {
+      const n = round2(num);
+      if (isNaN(n)) return '0';
+      return Number.isInteger(n) ? String(n) : String(n);
+    }
+
+    function formatShortDate(dateStr) {
+      if (!dateStr) return '';
+      const parts = dateStr.split('-');
+      if (parts.length !== 3) return dateStr;
+      const day = parseInt(parts[2], 10);
+      const month = parseInt(parts[1], 10);
+      return `${day}/${month}`;
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function getCurrentBuyer() {
+      return state.buyers.find(b => b.id === state.currentBuyerId) || null;
+    }
+
+    function calcBuyerSummary(buyer) {
+      const records = buyer.records || [];
+      const payments = buyer.payments || [];
+
+      let unpaidWeight = 0;
+      let unpaidSubtotal = 0;
+      let unpaidCount = 0;
+      let paidCount = 0;
+
+      for (const r of records) {
+        if (r.paid) {
+          paidCount++;
+        } else {
+          unpaidCount++;
+          unpaidWeight += Number(r.weight) || 0;
+          unpaidSubtotal += round2((Number(r.weight) || 0) * (Number(r.price) || 0));
+        }
+      }
+
+      const directPaidTotal = payments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+      const balance = round2(unpaidSubtotal - directPaidTotal);
+
+      return {
+        unpaidWeight: round2(unpaidWeight),
+        unpaidSubtotal: round2(unpaidSubtotal),
+        directPaidTotal: round2(directPaidTotal),
+        balance,
+        unpaidCount,
+        paidCount,
+        totalRecords: records.length,
+        totalPayments: payments.length,
+      };
+    }
+
+    /* ========================================================================
+       3. TOAST & CUSTOM CONFIRM (轻提示与自定义确认框)
+       ======================================================================== */
+    let toastTimer = null;
+    function showToast(msg, type = 'success') {
+      const el = document.getElementById('toast');
+      document.getElementById('toast-msg').textContent = msg;
+      document.getElementById('toast-dot').className = `w-1.5 h-1.5 rounded-full ${type === 'error' ? 'bg-rose-400' : 'bg-amberAccent'}`;
+      el.classList.remove('opacity-0', '-translate-y-2');
+      el.classList.add('opacity-100', 'translate-y-0');
+
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        el.classList.add('opacity-0', '-translate-y-2');
+        el.classList.remove('opacity-100', 'translate-y-0');
+      }, 2200);
+    }
+
+    let confirmCallback = null;
+    function openConfirmModal(title, desc, onConfirm) {
+      document.getElementById('confirm-title').textContent = title;
+      document.getElementById('confirm-desc').textContent = desc;
+      confirmCallback = onConfirm;
+      document.getElementById('confirm-modal').classList.remove('hidden');
+    }
+
+    function closeConfirmModal() {
+      document.getElementById('confirm-modal').classList.add('hidden');
+      confirmCallback = null;
+    }
+
+    document.getElementById('confirm-ok-btn').addEventListener('click', () => {
+      const fn = confirmCallback;
+      closeConfirmModal();
+      if (typeof fn === 'function') fn();
+    });
+
+    /* ========================================================================
+       4. RENDERING (界面渲染)
+       ======================================================================== */
+    function render() {
+      const homeEl = document.getElementById('home-view');
+      const detailEl = document.getElementById('detail-view');
+
+      if (state.currentBuyerId && getCurrentBuyer()) {
+        homeEl.classList.add('hidden');
+        detailEl.classList.remove('hidden');
+        renderDetail();
+      } else {
+        state.currentBuyerId = null;
+        detailEl.classList.add('hidden');
+        homeEl.classList.remove('hidden');
+        renderHome();
+      }
+    }
+
+    function renderHome() {
+      const listEl = document.getElementById('buyers-list');
+      const subtitleEl = document.getElementById('home-subtitle');
+
+      let grandBalance = 0;
+      state.buyers.forEach(b => {
+        const s = calcBuyerSummary(b);
+        if (s.balance > 0) grandBalance = round2(grandBalance + s.balance);
+      });
+
+      subtitleEl.textContent = `共 ${state.buyers.length} 位买家 · 总尚欠 ${formatNum(grandBalance)}`;
+
+      if (state.buyers.length === 0) {
+        listEl.innerHTML = `
+          <div class="bg-card rounded-2xl p-10 text-center shadow-note border border-line/80 mt-6">
+            <p class="text-sm font-semibold text-ink">还没有买家笔记</p>
+            <p class="text-xs text-muted mt-1.5 mb-5">点右上角「+ 新买家」开始第一本账</p>
+            <button type="button" onclick="openNewBuyerModal()"
+              class="bg-ink text-paper text-xs font-semibold px-5 py-2.5 rounded-full">
+              + 新建买家
+            </button>
+          </div>
+        `;
+        return;
+      }
+
+      listEl.innerHTML = state.buyers.map(buyer => {
+        const s = calcBuyerSummary(buyer);
+        const unpaidRecs = (buyer.records || []).filter(r => !r.paid);
+        const previewRecs = unpaidRecs.slice(-3);
+
+        let previewHtml = '';
+        if (previewRecs.length > 0) {
+          previewHtml = previewRecs.map(r => `
+            <div class="flex items-center justify-between text-xs text-muted tabular-nums">
+              <span>${formatNum(r.weight)} × ${formatNum(r.price)}</span>
+              <span>${formatShortDate(r.date)}</span>
+            </div>
+          `).join('');
+          if (unpaidRecs.length > 3) {
+            previewHtml = `<div class="text-[11px] text-muted/70">… 还有 ${unpaidRecs.length - 3} 笔未结</div>` + previewHtml;
+          }
+        } else if (s.totalRecords > 0 || s.totalPayments > 0) {
+          previewHtml = `<div class="text-xs text-sage font-medium">已全部结清</div>`;
+        } else {
+          previewHtml = `<div class="text-xs text-muted/70">暂无记录，点击开始记账</div>`;
+        }
+
+        const isSettled = s.balance <= 0 && (s.totalRecords > 0 || s.totalPayments > 0);
+        const balanceColor = isSettled ? 'text-sage' : 'text-ink';
+
+        return `
+          <button type="button" onclick="openBuyer('${buyer.id}')"
+            class="w-full text-left bg-card rounded-2xl p-4 shadow-note border border-line/80 hover:border-amberAccent/50 active:scale-[0.99] transition block">
+            <div class="flex items-start justify-between gap-3">
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-2">
+                  <h3 class="text-base font-bold text-ink truncate">${escapeHtml(buyer.name)}</h3>
+                  ${s.directPaidTotal > 0 ? `<span class="text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-sageSoft text-sage shrink-0">已还 ${formatNum(s.directPaidTotal)}</span>` : ''}
+                </div>
+                <div class="text-[11px] text-muted mt-0.5 tabular-nums">
+                  ${s.unpaidCount} 笔未结 · ${formatNum(s.unpaidWeight)} 重
+                </div>
+              </div>
+              <div class="text-right shrink-0">
+                <div class="text-xl font-bold ${balanceColor} tabular-nums leading-tight">
+                  ${formatNum(s.balance)}
+                </div>
+                <div class="text-[10px] text-muted mt-0.5">${isSettled ? '已结清' : 'Total'}</div>
+              </div>
+            </div>
+            <div class="mt-3 pt-2.5 border-t border-dashed border-line/80 space-y-1">
+              ${previewHtml}
+            </div>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function renderDetail() {
+      const buyer = getCurrentBuyer();
+      if (!buyer) return;
+
+      document.getElementById('detail-buyer-name').textContent = buyer.name;
+
+      const s = calcBuyerSummary(buyer);
+      const recordsListEl = document.getElementById('records-list');
+      const togglePaidBtn = document.getElementById('toggle-paid-btn');
+
+      // 切换「隐藏已勾选」按钮
+      if (s.paidCount > 0) {
+        togglePaidBtn.classList.remove('hidden');
+        togglePaidBtn.textContent = state.hidePaid ? `显示已勾选 (${s.paidCount})` : `隐藏已勾选 (${s.paidCount})`;
+      } else {
+        togglePaidBtn.classList.add('hidden');
+      }
+
+      // 过滤显示的记录
+      const visibleRecords = (buyer.records || []).filter(r => !state.hidePaid || !r.paid);
+
+      if (visibleRecords.length === 0) {
+        const emptyText = (buyer.records || []).length > 0 && state.hidePaid
+          ? '所有已勾选记录已隐藏'
+          : '在下方输入重量即可开始记账';
+        recordsListEl.innerHTML = `
+          <div class="py-10 px-4 text-center text-xs text-muted">
+            ${emptyText}
+          </div>
+        `;
+      } else {
+        recordsListEl.innerHTML = visibleRecords.map(r => {
+          const isPaid = Boolean(r.paid);
+          const lineTotal = round2((Number(r.weight) || 0) * (Number(r.price) || 0));
+
+          return `
+            <div class="flex items-center gap-3 px-4 py-3.5 transition ${isPaid ? 'bg-paper/40 opacity-55' : 'hover:bg-paper/40'}">
+              <!-- 最左侧：勾选已还圆圈 -->
+              <button type="button" onclick="toggleRecordPaid('${r.id}')" aria-label="切换已还状态"
+                class="w-6 h-6 rounded-full border-2 flex items-center justify-center shrink-0 transition ${
+                  isPaid
+                    ? 'bg-sage border-sage text-white dark:text-paper'
+                    : 'border-line hover:border-sage/60 bg-card'
+                }">
+                ${isPaid ? `<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5"/></svg>` : ''}
+              </button>
+
+              <!-- 中间及右侧：点击可编辑 -->
+              <button type="button" onclick="openEditRecordModal('${r.id}')"
+                class="flex-1 min-w-0 flex items-center justify-between gap-2 text-left">
+                <div class="flex items-baseline gap-2.5 min-w-0">
+                  <span class="text-[16px] font-semibold text-ink tabular-nums ${isPaid ? 'line-through text-muted' : ''}">
+                    ${formatNum(r.weight)} <span class="text-muted font-normal text-sm">×</span> ${formatNum(r.price)}
+                  </span>
+                  <span class="text-xs text-muted tabular-nums shrink-0">
+                    ${formatShortDate(r.date)}
+                  </span>
+                </div>
+                <span class="text-[15px] font-bold tabular-nums shrink-0 ${isPaid ? 'line-through text-muted' : 'text-ink'}">
+                  ${formatNum(lineTotal)}
+                </span>
+              </button>
+            </div>
+          `;
+        }).join('');
+      }
+
+      // 直接还钱记录区
+      const paySection = document.getElementById('payments-section');
+      const payListEl = document.getElementById('payments-list');
+      const payments = buyer.payments || [];
+
+      if (payments.length > 0) {
+        paySection.classList.remove('hidden');
+        payListEl.innerHTML = payments.map(p => `
+          <button type="button" onclick="openPaymentModal('${p.id}')"
+            class="w-full px-4 py-3 flex items-center justify-between gap-2 text-left hover:bg-sageSoft/40 transition">
+            <div class="flex items-baseline gap-2 min-w-0">
+              <span class="text-xs font-semibold text-sage shrink-0">已还</span>
+              <span class="text-xs text-muted tabular-nums shrink-0">${formatShortDate(p.date)}</span>
+              ${p.note ? `<span class="text-xs text-muted truncate">· ${escapeHtml(p.note)}</span>` : ''}
+            </div>
+            <span class="text-sm font-bold text-sage tabular-nums shrink-0">- ${formatNum(p.amount)}</span>
+          </button>
+        `).join('');
+      } else {
+        paySection.classList.add('hidden');
+        payListEl.innerHTML = '';
+      }
+
+      // 底部汇总区
+      const breakdownEl = document.getElementById('summary-breakdown');
+      if (s.directPaidTotal > 0) {
+        breakdownEl.classList.remove('hidden');
+        document.getElementById('summary-subtotal').textContent = formatNum(s.unpaidSubtotal);
+        document.getElementById('summary-direct-paid').textContent = `- ${formatNum(s.directPaidTotal)}`;
+      } else {
+        breakdownEl.classList.add('hidden');
+      }
+
+      document.getElementById('summary-weight').textContent = `未结重量 ${formatNum(s.unpaidWeight)} · ${s.unpaidCount} 笔`;
+
+      const totalEl = document.getElementById('summary-total');
+      const statusNoteEl = document.getElementById('summary-status-note');
+      totalEl.textContent = formatNum(s.balance);
+
+      if (s.balance <= 0 && (s.totalRecords > 0 || s.totalPayments > 0)) {
+        totalEl.classList.remove('text-ink');
+        totalEl.classList.add('text-sage');
+        statusNoteEl.classList.remove('hidden');
+        statusNoteEl.textContent = s.balance < 0 ? `多付 ${formatNum(Math.abs(s.balance))}` : '已结清';
+      } else {
+        totalEl.classList.add('text-ink');
+        totalEl.classList.remove('text-sage');
+        statusNoteEl.classList.add('hidden');
+      }
+
+      // 底部清理按钮显隐
+      const clearPaidBtn = document.getElementById('clear-paid-btn');
+      const clearAllBtn = document.getElementById('clear-all-btn');
+      const hasAnyData = s.totalRecords > 0 || s.totalPayments > 0;
+      clearPaidBtn.classList.toggle('hidden', s.paidCount === 0);
+      clearAllBtn.classList.toggle('hidden', !hasAnyData);
+
+      // 更新极速录入条默认单价与日期显示
+      const priceInput = document.getElementById('quick-price');
+      if (!priceInput.value) {
+        priceInput.value = buyer.lastPrice || state.lastGlobalPrice || '';
+      }
+      updateQuickDateUI();
+      updateLivePreview();
+    }
+
+    /* ========================================================================
+       5. ACTIONS (交互逻辑：买家、极速录入、勾选已还、直接还钱、复制)
+       ======================================================================== */
+    function openBuyer(buyerId) {
+      state.currentBuyerId = buyerId;
+      state.hidePaid = false;
+      const buyer = getCurrentBuyer();
+      if (buyer) {
+        document.getElementById('quick-weight').value = '';
+        document.getElementById('quick-price').value = buyer.lastPrice || state.lastGlobalPrice || '';
+      }
+      document.getElementById('date-popover').classList.add('hidden');
+      render();
+      window.scrollTo({ top: 0, behavior: 'instant' });
+    }
+
+    function goHome() {
+      state.currentBuyerId = null;
+      document.getElementById('date-popover').classList.add('hidden');
+      render();
+    }
+
+    // --- 新建买家 ---
+    function openNewBuyerModal() {
+      document.getElementById('new-buyer-name').value = '';
+      document.getElementById('new-buyer-price').value = '';
+      document.getElementById('new-buyer-modal').classList.remove('hidden');
+      setTimeout(() => document.getElementById('new-buyer-name').focus(), 120);
+    }
+
+    function closeNewBuyerModal() {
+      document.getElementById('new-buyer-modal').classList.add('hidden');
+    }
+
+    function handleCreateBuyer(e) {
+      e.preventDefault();
+      const name = document.getElementById('new-buyer-name').value.trim();
+      const priceRaw = document.getElementById('new-buyer-price').value;
+      if (!name) return;
+
+      const lastPrice = priceRaw ? Number(priceRaw) : (state.lastGlobalPrice || 27);
+      const newBuyer = {
+        id: generateId('buyer'),
+        name,
+        lastPrice,
+        records: [],
+        payments: [],
+      };
+      state.buyers.unshift(newBuyer);
+      if (priceRaw) state.lastGlobalPrice = Number(priceRaw);
+      saveData();
+      closeNewBuyerModal();
+      openBuyer(newBuyer.id);
+      showToast(`已创建「${name}」`);
+    }
+
+    // --- 编辑 / 删除买家 ---
+    function openEditBuyerModal() {
+      const buyer = getCurrentBuyer();
+      if (!buyer) return;
+      document.getElementById('edit-buyer-name').value = buyer.name;
+      document.getElementById('edit-buyer-modal').classList.remove('hidden');
+      setTimeout(() => document.getElementById('edit-buyer-name').focus(), 120);
+    }
+
+    function closeEditBuyerModal() {
+      document.getElementById('edit-buyer-modal').classList.add('hidden');
+    }
+
+    function handleUpdateBuyer(e) {
+      e.preventDefault();
+      const buyer = getCurrentBuyer();
+      const name = document.getElementById('edit-buyer-name').value.trim();
+      if (!buyer || !name) return;
+      buyer.name = name;
+      saveData();
+      closeEditBuyerModal();
+      render();
+      showToast('已更新买家名称');
+    }
+
+    function requestDeleteCurrentBuyer() {
+      const buyer = getCurrentBuyer();
+      if (!buyer) return;
+      closeEditBuyerModal();
+      openConfirmModal(
+        `删除「${buyer.name}」？`,
+        '该买家的所有称重与还钱记录都会被永久删除。',
+        () => {
+          state.buyers = state.buyers.filter(b => b.id !== buyer.id);
+          saveData();
+          goHome();
+          showToast('已删除买家');
+        }
+      );
+    }
+
+    // --- 极速录入与日期选择 ---
+    function updateLivePreview() {
+      const w = parseFloat(document.getElementById('quick-weight').value);
+      const p = parseFloat(document.getElementById('quick-price').value);
+      const bar = document.getElementById('live-preview-bar');
+      const text = document.getElementById('live-preview-text');
+
+      if (!isNaN(w) && w > 0 && !isNaN(p) && p >= 0) {
+        text.textContent = `${formatNum(w)} × ${formatNum(p)} = ${formatNum(round2(w * p))}`;
+        bar.classList.remove('hidden');
+      } else {
+        bar.classList.add('hidden');
+      }
+    }
+
+    function handleQuickAdd(e) {
+      e.preventDefault();
+      const buyer = getCurrentBuyer();
+      if (!buyer) return;
+
+      const weightInput = document.getElementById('quick-weight');
+      const priceInput = document.getElementById('quick-price');
+
+      const weight = parseFloat(weightInput.value);
+      const price = parseFloat(priceInput.value);
+
+      if (isNaN(weight) || weight <= 0) {
+        showToast('请输入有效重量', 'error');
+        weightInput.focus();
+        return;
+      }
+      if (isNaN(price) || price < 0) {
+        showToast('请输入有效单价', 'error');
+        priceInput.focus();
+        return;
+      }
+
+      buyer.records.push({
+        id: generateId('rec'),
+        weight,
+        price,
+        date: state.quickDate || getOffsetDateStr(0),
+        paid: false,
+      });
+
+      buyer.lastPrice = price;
+      state.lastGlobalPrice = price;
+      saveData();
+
+      weightInput.value = '';
+      document.getElementById('date-popover').classList.add('hidden');
+      render();
+      weightInput.focus();
+    }
+
+    function updateQuickDateUI() {
+      const btn = document.getElementById('quick-date-btn');
+      const nativeInput = document.getElementById('quick-date-native');
+      const todayStr = getOffsetDateStr(0);
+      const yestStr = getOffsetDateStr(-1);
+      const cur = state.quickDate || todayStr;
+
+      nativeInput.value = cur;
+      btn.textContent = cur === todayStr ? '今天' : (cur === yestStr ? '昨天' : formatShortDate(cur));
+
+      const tBtn = document.getElementById('qd-today');
+      const yBtn = document.getElementById('qd-yest');
+      const activeCls = 'bg-amberSoft text-amberAccent';
+      const idleCls = 'bg-paper text-muted hover:text-ink';
+
+      tBtn.className = `px-3 py-1.5 rounded-xl text-xs font-semibold transition ${cur === todayStr ? activeCls : idleCls}`;
+      yBtn.className = `px-3 py-1.5 rounded-xl text-xs font-semibold transition ${cur === yestStr ? activeCls : idleCls}`;
+    }
+
+    function toggleDatePopover() {
+      const pop = document.getElementById('date-popover');
+      pop.classList.toggle('hidden');
+      updateQuickDateUI();
+    }
+
+    function setQuickDate(offsetDays) {
+      state.quickDate = getOffsetDateStr(offsetDays);
+      updateQuickDateUI();
+      document.getElementById('date-popover').classList.add('hidden');
+    }
+
+    function handleNativeDateChange(val) {
+      if (!val) return;
+      state.quickDate = val;
+      updateQuickDateUI();
+      document.getElementById('date-popover').classList.add('hidden');
+    }
+
+    // --- 勾选单条已还 / 隐藏已勾选 ---
+    function toggleRecordPaid(recId) {
+      const buyer = getCurrentBuyer();
+      if (!buyer) return;
+      const rec = buyer.records.find(r => r.id === recId);
+      if (!rec) return;
+      rec.paid = !rec.paid;
+      saveData();
+      render();
+    }
+
+    function toggleHidePaid() {
+      state.hidePaid = !state.hidePaid;
+      render();
+    }
+
+    // --- 编辑 / 删除单条称重记录 ---
+    function openEditRecordModal(recId) {
+      const buyer = getCurrentBuyer();
+      if (!buyer) return;
+      const rec = buyer.records.find(r => r.id === recId);
+      if (!rec) return;
+
+      document.getElementById('edit-rec-id').value = rec.id;
+      document.getElementById('edit-rec-weight').value = rec.weight;
+      document.getElementById('edit-rec-price').value = rec.price;
+      document.getElementById('edit-rec-date').value = rec.date || getOffsetDateStr(0);
+      document.getElementById('edit-rec-paid').checked = Boolean(rec.paid);
+      document.getElementById('edit-record-modal').classList.remove('hidden');
+    }
+
+    function closeEditRecordModal() {
+      document.getElementById('edit-record-modal').classList.add('hidden');
+    }
+
+    function handleUpdateRecord(e) {
+      e.preventDefault();
+      const buyer = getCurrentBuyer();
+      if (!buyer) return;
+
+      const recId = document.getElementById('edit-rec-id').value;
+      const rec = buyer.records.find(r => r.id === recId);
+      if (!rec) return;
+
+      const weight = parseFloat(document.getElementById('edit-rec-weight').value);
+      const price = parseFloat(document.getElementById('edit-rec-price').value);
+      const date = document.getElementById('edit-rec-date').value;
+      const paid = document.getElementById('edit-rec-paid').checked;
+
+      if (isNaN(weight) || weight <= 0 || isNaN(price) || price < 0) {
+        showToast('请填写有效数字', 'error');
+        return;
+      }
+
+      rec.weight = weight;
+      rec.price = price;
+      rec.date = date;
+      rec.paid = paid;
+      saveData();
+      closeEditRecordModal();
+      render();
+      showToast('已更新记录');
+    }
+
+    function deleteEditingRecord() {
+      const buyer = getCurrentBuyer();
+      const recId = document.getElementById('edit-rec-id').value;
+      if (!buyer || !recId) return;
+
+      buyer.records = buyer.records.filter(r => r.id !== recId);
+      saveData();
+      closeEditRecordModal();
+      render();
+      showToast('已删除记录');
+    }
+
+    // --- 直接还钱弹窗（新增 / 编辑 / 删除） ---
+    function openPaymentModal(payId = null) {
+      const buyer = getCurrentBuyer();
+      if (!buyer) return;
+
+      const titleEl = document.getElementById('payment-modal-title');
+      const delBtn = document.getElementById('delete-pay-btn');
+
+      if (payId) {
+        const pay = (buyer.payments || []).find(p => p.id === payId);
+        if (!pay) return;
+        titleEl.textContent = '修改还钱记录';
+        document.getElementById('edit-pay-id').value = pay.id;
+        document.getElementById('pay-amount').value = pay.amount;
+        document.getElementById('pay-date').value = pay.date || getOffsetDateStr(0);
+        document.getElementById('pay-note').value = pay.note || '';
+        delBtn.classList.remove('hidden');
+      } else {
+        titleEl.textContent = '记录还钱';
+        document.getElementById('edit-pay-id').value = '';
+        document.getElementById('pay-amount').value = '';
+        document.getElementById('pay-date').value = getOffsetDateStr(0);
+        document.getElementById('pay-note').value = '';
+        delBtn.classList.add('hidden');
+      }
+
+      document.getElementById('payment-modal').classList.remove('hidden');
+      setTimeout(() => document.getElementById('pay-amount').focus(), 120);
+    }
+
+    function closePaymentModal() {
+      document.getElementById('payment-modal').classList.add('hidden');
+    }
+
+    function handleSavePayment(e) {
+      e.preventDefault();
+      const buyer = getCurrentBuyer();
+      if (!buyer) return;
+
+      const payId = document.getElementById('edit-pay-id').value;
+      const amount = parseFloat(document.getElementById('pay-amount').value);
+      const date = document.getElementById('pay-date').value || getOffsetDateStr(0);
+      const note = document.getElementById('pay-note').value.trim();
+
+      if (isNaN(amount) || amount <= 0) {
+        showToast('请输入有效还钱金额', 'error');
+        return;
+      }
+
+      if (!Array.isArray(buyer.payments)) buyer.payments = [];
+
+      if (payId) {
+        const existing = buyer.payments.find(p => p.id === payId);
+        if (existing) {
+          existing.amount = amount;
+          existing.date = date;
+          existing.note = note;
+        }
+      } else {
+        buyer.payments.push({
+          id: generateId('pay'),
+          amount,
+          date,
+          note,
+        });
+      }
+
+      saveData();
+      closePaymentModal();
+      render();
+      showToast(payId ? '已更新还钱记录' : `已记录还钱 ${formatNum(amount)}`);
+    }
+
+    function deleteEditingPayment() {
+      const buyer = getCurrentBuyer();
+      const payId = document.getElementById('edit-pay-id').value;
+      if (!buyer || !payId) return;
+
+      buyer.payments = (buyer.payments || []).filter(p => p.id !== payId);
+      saveData();
+      closePaymentModal();
+      render();
+      showToast('已删除还钱记录');
+    }
+
+    // --- 清空记录 ---
+    function requestClearPaidRecords() {
+      const buyer = getCurrentBuyer();
+      if (!buyer) return;
+      openConfirmModal(
+        '清空已勾选记录？',
+        '将移除所有已打勾的记录，未还记录和直接还钱记录会保留。',
+        () => {
+          buyer.records = buyer.records.filter(r => !r.paid);
+          saveData();
+          render();
+          showToast('已清空已结记录');
+        }
+      );
+    }
+
+    function requestClearBuyerRecords() {
+      const buyer = getCurrentBuyer();
+      if (!buyer) return;
+      openConfirmModal(
+        '全部清空账单？',
+        '将清空该买家的所有称重记录和还钱记录，但保留买家名称。',
+        () => {
+          buyer.records = [];
+          buyer.payments = [];
+          saveData();
+          render();
+          showToast('已全部清空');
+        }
+      );
+    }
+
+    // --- 一键复制账单（不含买家名字，兼容 iFrame 剪贴板） ---
+    function copyCurrentBuyerReceipt() {
+      const buyer = getCurrentBuyer();
+      if (!buyer) return;
+
+      const s = calcBuyerSummary(buyer);
+      const unpaidRecs = (buyer.records || []).filter(r => !r.paid);
+      const payments = buyer.payments || [];
+
+      let lines = [];
+
+      if (unpaidRecs.length === 0 && s.balance <= 0) {
+        lines.push('已结清');
+        lines.push('Total: 0');
+      } else {
+        unpaidRecs.forEach(r => {
+          const lineTotal = round2((Number(r.weight) || 0) * (Number(r.price) || 0));
+          lines.push(`${formatNum(r.weight)}x${formatNum(r.price)} ${formatShortDate(r.date)} = ${formatNum(lineTotal)}`);
+        });
+
+        lines.push('');
+
+        if (s.directPaidTotal > 0) {
+          lines.push(`小计: ${formatNum(s.unpaidSubtotal)}`);
+          payments.forEach(p => {
+            const notePart = p.note ? ` (${p.note})` : '';
+            lines.push(`已还 ${formatShortDate(p.date)}: -${formatNum(p.amount)}${notePart}`);
+          });
+        }
+
+        lines.push(`Total: ${formatNum(s.balance)}`);
+      }
+
+      const textToCopy = lines.join('\n');
+      copyTextFallback(textToCopy);
+    }
+
+    function copyTextFallback(text) {
+      try {
+        const textarea = document.createElement('textarea');
+        textarea.value = text;
+        textarea.setAttribute('readonly', '');
+        textarea.style.position = 'fixed';
+        textarea.style.top = '-9999px';
+        textarea.style.left = '-9999px';
+        document.body.appendChild(textarea);
+        textarea.select();
+        textarea.setSelectionRange(0, textarea.value.length);
+        const ok = document.execCommand('copy');
+        document.body.removeChild(textarea);
+
+        if (ok) {
+          showToast('已复制账单');
+        } else {
+          showToast('复制失败，请重试', 'error');
+        }
+      } catch (e) {
+        showToast('复制失败，请重试', 'error');
+      }
+    }
+
+    /* ========================================================================
+       6. THEME (深色模式管理) & INITIALIZATION (初始化)
+       ======================================================================== */
+    function applyTheme(isDark) {
+      document.documentElement.classList.toggle('dark', isDark);
+      const themeMeta = document.querySelector('meta[name="theme-color"]');
+      if (themeMeta) themeMeta.setAttribute('content', isDark ? '#161514' : '#d97706');
+      const moon = document.getElementById('icon-moon');
+      const sun = document.getElementById('icon-sun');
+      if (moon && sun) {
+        moon.classList.toggle('hidden', isDark);
+        sun.classList.toggle('hidden', !isDark);
+      }
+    }
+
+    function initTheme() {
+      try {
+        const saved = localStorage.getItem(THEME_STORAGE_KEY);
+        if (saved === 'dark' || saved === 'light') {
+          applyTheme(saved === 'dark');
+        } else {
+          const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+          applyTheme(prefersDark);
+        }
+      } catch (e) {
+        applyTheme(false);
+      }
+    }
+
+    function toggleTheme() {
+      const nextDark = !document.documentElement.classList.contains('dark');
+      applyTheme(nextDark);
+      try {
+        localStorage.setItem(THEME_STORAGE_KEY, nextDark ? 'dark' : 'light');
+      } catch (e) {}
+    }
+
+    // 点击遮罩层关闭对应弹窗
+    ['new-buyer-modal', 'edit-buyer-modal', 'edit-record-modal', 'payment-modal', 'confirm-modal'].forEach(id => {
+      const modal = document.getElementById(id);
+      if (modal) {
+        modal.addEventListener('click', (e) => {
+          if (e.target === modal) {
+            modal.classList.add('hidden');
+          }
+        });
+      }
+    });
+
+    window.addEventListener('DOMContentLoaded', () => {
+      initTheme();
+      loadData();
+      state.quickDate = getOffsetDateStr(0);
+      render();
+    });
+  </script>
+
+  <!-- PWA: 注册 Service Worker -->
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch((err) => {
+          console.warn('Service Worker 注册失败:', err);
+        });
+      });
+    }
+  </script>
+</body>
+</html>
